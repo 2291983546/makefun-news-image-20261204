@@ -1,8 +1,9 @@
 // Copy entry.png to $MAKEFUN_OUTPUT_DIR/entry.png after validating it.
 // Node 22+, standard library only. No dependencies, no randomness.
 
-import { copyFileSync, existsSync, readFileSync, statSync, mkdirSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, readFileSync, statSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const MAX_BYTES = 1024 * 1024; // 1 MiB
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -28,9 +29,16 @@ function readPngDimensions(data: Buffer): { width: number; height: number } {
   };
 }
 
-const source = "entry.png";
+// Resolve entry.png from the program's own location, not the working
+// directory: the grader runs `node /bot/main.ts` from cwd `/`, where a bare
+// relative path names no file. Prefer MAKEFUN_BOT_DIR when the grader sets
+// it, otherwise use import.meta.url (the directory containing main.ts).
+const botDir = process.env.MAKEFUN_BOT_DIR;
+const source = botDir
+  ? join(botDir, "entry.png")
+  : fileURLToPath(new URL("./entry.png", import.meta.url));
 if (!existsSync(source)) {
-  fail("entry.png not found in the current directory");
+  fail(`entry.png not found at ${source}`);
 }
 
 const info = statSync(source);
@@ -48,4 +56,5 @@ const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? ".";
 mkdirSync(outDir, { recursive: true });
 const destination = join(outDir, "entry.png");
 copyFileSync(source, destination);
+chmodSync(destination, 0o644); // readable by any user (incl. the grader)
 console.log(`copied entry.png (${info.size} bytes, 1024x1024) to ${destination}`);
